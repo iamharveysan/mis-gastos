@@ -1,0 +1,145 @@
+const config = window.MIS_GASTOS;
+const api = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(config.spreadsheetId);
+const dia = 86400000, origen = Date.UTC(1899, 11, 30);
+let token = '', cliente, expira = 0;
+const fechaISO = n => new Date(origen + Math.floor(n) * dia).toISOString().slice(0, 10);
+const hoyBogota = () => {
+  const parts = new Intl.DateTimeFormat('es-CO', {timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts();
+  const values = Object.fromEntries(parts.map(p => [p.type,p.value]));
+  return [values.year,values.month,values.day].join('-');
+};
+async function sheets(path, method='GET', payload){
+  if(!token || Date.now() >= expira) throw new Error('Conecta de nuevo tu cuenta de Google.');
+  const response = await fetch(api+path,{
+    method, headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+    body:payload ? JSON.stringify(payload) : undefined
+  });
+  if(response.status===401) throw new Error('Tu sesión venció. Conecta de nuevo tu cuenta de Google.');
+  if(response.status===403) throw new Error('Verifica que tu cuenta pueda editar la hoja y que Google Sheets API esté habilitada.');
+  if(!response.ok) throw new Error('Google Sheets no pudo completar la operación ('+response.status+').');
+  return response.json();
+}
+const rango = name => '/values/'+encodeURIComponent(name);
+const leer = async name => (await sheets(rango(name)+'?valueRenderOption=UNFORMATTED_VALUE')).values || [];
+async function datos(mes,categoria){
+  const actual=hoyBogota();
+  mes=mes||actual.slice(0,7);
+  const [opciones,filas]=await Promise.all([leer('Listas!A2:B'),leer('Gastos!A2:F')]);
+  const categorias=opciones.map(f=>String(f[0]||'')).filter(Boolean);
+  const pagos=opciones.map(f=>String(f[1]||'')).filter(Boolean);
+  const gastos=filas.filter(f=>typeof f[0]==='number' && Number(f[1])>0)
+    .map(f=>({fecha:fechaISO(f[0]),monto:Number(f[1]),categoria:f[2]||'',pago:f[3]||'',descripcion:f[4]||'',id:f[5]||''}))
+    .filter(f=>f.fecha.startsWith(mes) && (!categoria||f.categoria===categoria))
+    .sort((a,b)=>b.fecha.localeCompare(a.fecha));
+  return {hoy:actual,mes,categorias,pagos,gastos};
+}
+async function guardar(g){
+  const monto=Number(g.monto), fecha=(Date.parse(g.fecha+'T00:00:00Z')-origen)/dia;
+  if(!Number.isFinite(monto)||monto<=0||!Number.isFinite(fecha)||fechaISO(fecha)!==g.fecha)
+    throw new Error('Revisa el monto y la fecha.');
+  const filas=await leer('Gastos!F2:F');
+  const indice=filas.findIndex(f=>f[0]===g.id);
+  if(g.edicion && indice<0) throw new Error('Este gasto ya no está disponible.');
+  if(!g.edicion && indice>=0) return;
+  const values=[[fecha,monto,g.categoria,g.pago,g.descripcion.trim().slice(0,250),g.id]];
+  if(indice>=0){
+    const fila=indice+2;
+    await sheets(rango('Gastos!A'+fila+':F'+fila)+'?valueInputOption=RAW','PUT',{values});
+    return;
+  }
+  const meta=await sheets('?fields=sheets(properties(sheetId,title))');
+  const sheetId=meta.sheets.find(s=>s.properties.title==='Gastos').properties.sheetId;
+  const cells=values[0].map(value=>({userEnteredValue:typeof value==='number'
+    ? {numberValue:value} : {stringValue:value}}));
+  cells[0].userEnteredFormat={numberFormat:{type:'DATE',pattern:'dd/mm/yyyy'}};
+  cells[1].userEnteredFormat={numberFormat:{type:'NUMBER',pattern:'#,##0.00'}};
+  await sheets(':batchUpdate','POST',{requests:[{appendCells:{
+    sheetId,rows:[{values:cells}],fields:'userEnteredValue,userEnteredFormat.numberFormat'
+  }}]});
+}
+
+const el=id=>document.getElementById(id), form=el('form'), moneda=new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP'});
+let hoy='', id='', edicion=false, carga=0;
+function opciones(select, items, inicio){
+  const previa=select.value;
+  select.replaceChildren(new Option(inicio,''),...items.map(x=>new Option(x,x)));
+  if(items.includes(previa)) select.value=previa;
+}
+function reset(){
+  form.reset(); form.elements.fecha.value=hoy;
+  id=crypto.randomUUID();edicion=false;el('titulo').textContent='Nuevo gasto';el('cancelar').hidden=true;
+}
+function cargar(){
+  const turno=++carga;el('historial').textContent='Cargando gastos…';
+  datos(el('mes').value,el('filtro').value)
+  .then(data=>{
+    if(turno!==carga)return;
+    opciones(form.elements.categoria,data.categorias,'Elige una categoría');
+    opciones(form.elements.pago,data.pagos,'Elige un medio');
+    opciones(el('filtro'),data.categorias,'Todas');
+    if(!hoy){hoy=data.hoy;reset();el('guardar').disabled=false;}
+    el('mes').value=data.mes;
+    el('historial').textContent=data.gastos.length?'':'No hay gastos para este filtro.';
+    el('gastos').replaceChildren(...data.gastos.map(g=>{
+      const li=document.createElement('li'), p=document.createElement('p'), strong=document.createElement('strong'), small=document.createElement('small');
+      strong.textContent=g.categoria+' · '+moneda.format(g.monto);
+      small.textContent=g.fecha+' · '+g.pago+(g.descripcion?' · '+g.descripcion:'');
+      p.append(strong,small);li.append(p);
+      if(g.id){const edit=document.createElement('button');edit.className='sec';edit.textContent='Editar';
+        edit.onclick=()=>{if(el('guardar').disabled)return;for(const k of ['fecha','monto','categoria','pago','descripcion'])form.elements[k].value=g[k];id=g.id;edicion=true;el('titulo').textContent='Editar gasto';el('cancelar').hidden=false;form.elements.monto.focus();};li.append(edit);}
+      return li;
+    }));
+  }).catch(e=>{if(turno===carga)el('historial').textContent=e.message;});
+}
+form.onsubmit=e=>{
+  e.preventDefault();if(el('guardar').disabled)return;
+  const payload={...Object.fromEntries(new FormData(form)),id,edicion};
+  el('guardar').disabled=true;el('cancelar').disabled=true;el('mensaje').textContent='Guardando…';
+  const terminar=()=>{el('guardar').disabled=false;el('cancelar').disabled=false;};
+  guardar(payload)
+  .then(()=>{terminar();reset();el('mensaje').textContent='Gasto guardado.';el('mes').value=payload.fecha.slice(0,7);el('filtro').value='';cargar();}).catch(e=>{terminar();el('mensaje').textContent=e.message;});
+};
+el('cancelar').onclick=reset;el('mes').onchange=()=>{if(token)cargar();};el('filtro').onchange=()=>{if(token)cargar();};
+
+const boton=el('conectar'), estado=el('conexion');
+if(config.spreadsheetId){
+  const tablero=el('tablero');
+  tablero.href='https://docs.google.com/spreadsheets/d/'+encodeURIComponent(config.spreadsheetId)+'/edit';
+  tablero.hidden=false;
+}
+if(!config.clientId || !config.spreadsheetId){
+  estado.textContent='Configura el cliente OAuth y el ID de la hoja en config.js para conectar la cuenta.';
+}else{
+  boton.disabled=false;
+}
+boton.onclick=()=>{
+  if(!window.google?.accounts?.oauth2){
+    estado.textContent='Google todavía está cargando. Vuelve a intentarlo.';
+    return;
+  }
+  cliente ||= google.accounts.oauth2.initTokenClient({
+    client_id:config.clientId,
+    scope:'https://www.googleapis.com/auth/spreadsheets',
+    callback:response=>{
+      if(response.error){estado.textContent='Google no autorizó la conexión.';return;}
+      token=response.access_token;
+      expira=Date.now()+Number(response.expires_in)*1000;
+      estado.textContent='Cuenta conectada.';
+      boton.textContent='Reconectar';
+      el('salir').hidden=false;
+      cargar();
+    },
+    error_callback:()=>{estado.textContent='La ventana de Google se cerró o no se pudo abrir.';}
+  });
+  cliente.requestAccessToken();
+};
+el('salir').onclick=()=>{
+  if(token) google.accounts.oauth2.revoke(token,()=>{});
+  token='';expira=0;hoy='';carga++;
+  form.reset();el('guardar').disabled=true;el('salir').hidden=true;
+  el('gastos').replaceChildren();el('historial').textContent='';
+  el('mensaje').textContent='';
+  estado.textContent='Sesión cerrada.';boton.textContent='Conectar con Google';
+};
+
+
