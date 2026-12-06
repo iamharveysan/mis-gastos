@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mis Gastos</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="config.js"></script>
+  <script defer src="app.js"></script>
+  <script async src="https://accounts.google.com/gsi/client"></script>
+</head>
+<body>
+<main><header><h1>Mis Gastos</h1><a target="_blank" rel="noopener" id="tablero" hidden>Abrir tablero en Google Sheets</a></header>
+<section aria-label="Cuenta de Google"><button id="conectar" type="button" disabled>Conectar con Google</button> <button id="salir" type="button" class="sec" hidden>Salir</button><p id="conexion" role="status"></p></section><section><h2 id="titulo">Nuevo gasto</h2><form id="form">
+<label>Monto en COP<input name="monto" type="number" inputmode="decimal" min=".01" step=".01" required></label>
+<label>Fecha<input name="fecha" type="date" required></label>
+<label>Categoría<select name="categoria" required></select></label>
+<label>Medio de pago<select name="pago" required></select></label>
+<label class="ancho">Descripción opcional<input name="descripcion" maxlength="250"></label>
+<button id="guardar" disabled>Guardar gasto</button><button class="sec" type="button" id="cancelar" hidden>Cancelar edición</button>
+</form><p role="status" id="mensaje"></p></section>
+<section><h2>Historial</h2><div class="filtros"><label>Mes<input id="mes" type="month"></label><label>Categoría<select id="filtro"></select></label></div><ul id="gastos"></ul><p id="historial" role="status"></p></section>
+</main>
+</body>
+</html>
