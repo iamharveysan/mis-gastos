@@ -11,6 +11,7 @@
   <script defer src="config.js?v=4"></script>
   <script defer src="app.js?v=11"></script>
   <script defer src="escaner-recibo.js?v=1"></script>
+  <script defer src="analizar-mes.js?v=1"></script>
   <script async src="https://accounts.google.com/gsi/client"></script>
 </head>
 <body>
@@ -102,6 +103,11 @@
   <h3>Presupuestos excedidos</h3>
   <p class="nota-cierre">Se aplica el tope vigente en Google Sheets al mes elegido.</p>
   <ul id="cierre-topes"></ul>
+  <h3>Análisis con IA</h3>
+  <p class="nota-cierre">Al analizar, se envían a OpenAI los totales del cierre, sin descripciones ni movimientos individuales.</p>
+  <button type="button" class="sec" id="analizar-mes">Analizar mi mes</button>
+  <p id="estado-analisis" role="status"></p>
+  <div id="resultado-analisis"></div>
 </section>
 </div>
 </main>
