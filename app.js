@@ -1,5 +1,5 @@
 const config = window.MIS_GASTOS;
-const api = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(config.spreadsheetId);
+const apiBase = 'https://sheets.googleapis.com/v4/spreadsheets/';
 const dia = 86400000, origen = Date.UTC(1899, 11, 30);
 let token = '', cliente, expira = 0;
 const fechaISO = n => new Date(origen + Math.floor(n) * dia).toISOString().slice(0, 10);
@@ -10,7 +10,7 @@ const hoyBogota = () => {
 };
 async function sheets(path, method='GET', payload){
   if(!token || Date.now() >= expira) throw new Error('Conecta de nuevo tu cuenta de Google.');
-  const response = await fetch(api+path,{
+  const response = await fetch(apiBase+encodeURIComponent(config.spreadsheetId)+path,{
     method, headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
     body:payload ? JSON.stringify(payload) : undefined
   });
@@ -102,17 +102,28 @@ form.onsubmit=e=>{
 el('cancelar').onclick=reset;el('mes').onchange=()=>{if(token)cargar();};el('filtro').onchange=()=>{if(token)cargar();};
 
 const boton=el('conectar'), estado=el('conexion');
-if(config.spreadsheetId){
+function mostrarTablero(){
   const tablero=el('tablero');
   tablero.href='https://docs.google.com/spreadsheets/d/'+encodeURIComponent(config.spreadsheetId)+'/edit';
   tablero.hidden=false;
 }
-if(!config.clientId || !config.spreadsheetId){
-  estado.textContent='Configura el cliente OAuth y el ID de la hoja en config.js para conectar la cuenta.';
-}else{
-  boton.disabled=false;
-}
+if(config.spreadsheetId) mostrarTablero();
+boton.disabled=!config.clientId;
+if(!config.clientId) estado.textContent='Recarga la página para actualizar la configuración de Google.';
 boton.onclick=()=>{
+  if(!config.spreadsheetId){
+    const enlace=window.prompt('Pega el enlace de tu hoja Mis Gastos en Google Sheets.');
+    if(enlace===null) return;
+    const texto=enlace.trim();
+    const id=texto.match(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/([A-Za-z0-9_-]{20,})(?:[/?#]|$)/)?.[1]
+      || texto.match(/^[A-Za-z0-9_-]{20,}$/)?.[0];
+    if(!id){estado.textContent='Pega el enlace completo de la hoja de Google Sheets.';return;}
+    config.spreadsheetId=id;
+    try { localStorage.setItem('mis-gastos.spreadsheetId',id); } catch {}
+    mostrarTablero();
+    estado.textContent='Hoja guardada. Pulsa Conectar con Google para continuar.';
+    return;
+  }
   if(!window.google?.accounts?.oauth2){
     estado.textContent='Google todavía está cargando. Vuelve a intentarlo.';
     return;
@@ -129,7 +140,7 @@ boton.onclick=()=>{
       el('salir').hidden=false;
       cargar();
     },
-    error_callback:()=>{estado.textContent='La ventana de Google se cerró o no se pudo abrir.';}
+    error_callback:()=>{estado.textContent='La ventana de Google se cerró o no se pudo abrir. Si estás en el navegador de otra app, abre Mis Gastos en Chrome o Safari.';}
   });
   cliente.requestAccessToken();
 };
