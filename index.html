@@ -2,19 +2,19 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Mis Gastos</title>
   <meta name="theme-color" content="#133D35">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="styles.css?v=10">
   <script defer src="config.js?v=4"></script>
-  <script defer src="app.js?v=9"></script>
+  <script defer src="app.js?v=10"></script>
   <script async src="https://accounts.google.com/gsi/client"></script>
 </head>
 <body>
 <main><header><h1>Mis Gastos</h1><a target="_blank" rel="noopener" id="tablero" hidden>Abrir tablero en Google Sheets</a><div class="instalacion"><button id="instalar-app" type="button" class="sec" hidden>Instalar app</button><p id="ayuda-instalar" role="status"></p></div></header>
-<section aria-label="Cuenta de Google"><button id="conectar" type="button" disabled>Conectar con Google</button> <button id="salir" type="button" class="sec" hidden>Salir</button><p id="conexion" role="status"></p></section>
+<div id="vista-inicio" data-pantalla><section aria-label="Cuenta de Google"><button id="conectar" type="button" disabled>Conectar con Google</button> <button id="salir" type="button" class="sec" hidden>Salir</button><p id="conexion" role="status"></p></section>
 <section id="mi-mes" aria-labelledby="titulo-mi-mes" hidden>
   <div class="mes-encabezado"><h2 id="titulo-mi-mes">Mi mes</h2><span id="mes-corte"></span></div>
   <p id="mes-total" class="mes-total"></p>
@@ -26,6 +26,12 @@
   <div id="lista-presupuestos"></div>
   <p id="estado-resumen" role="status"></p>
 </section>
+<section id="siguiente-pago" aria-labelledby="titulo-siguiente-pago" hidden>
+  <h2 id="titulo-siguiente-pago">Siguiente pago</h2>
+  <p id="detalle-siguiente-pago"></p>
+  <button type="button" class="sec" data-ir="pagos">Ver pagos</button>
+</section>
+</div>
 <template id="plantilla-presupuesto">
   <article class="presupuesto">
     <div class="presupuesto-linea"><strong></strong><span class="presupuesto-porcentaje"></span></div>
@@ -33,11 +39,18 @@
     <div class="presupuesto-detalle"><span class="presupuesto-gastado"></span><span class="presupuesto-disponible"></span></div>
   </article>
 </template>
+<section id="aviso-conexion" hidden>
+  <p>Conecta tu cuenta de Google para consultar y registrar gastos.</p>
+  <button type="button" class="sec" data-ir="inicio">Ir a Inicio</button>
+</section>
+<div id="vista-pagos" data-pantalla hidden>
 <section id="panel-pagos" aria-labelledby="titulo-pagos" hidden>
   <div class="mes-encabezado"><h2 id="titulo-pagos">Próximos pagos</h2><label for="periodo-pagos">Mes de los pagos<input id="periodo-pagos" type="month"></label></div>
   <ul id="lista-pagos"></ul>
   <p id="estado-pagos" role="status"></p>
 </section>
+</div>
+<div id="vista-registrar" data-pantalla hidden>
 <section aria-labelledby="titulo-registro-rapido">
   <h2 id="titulo-registro-rapido">Registro rápido</h2>
   <form id="registro-rapido">
@@ -54,9 +67,15 @@
 <label>Categoría<select name="categoria" required></select></label>
 <label>Medio de pago<select name="pago" required></select></label>
 <label class="ancho">Descripción opcional<input name="descripcion" maxlength="250"></label>
-<button id="guardar" disabled>Guardar gasto</button><button class="sec" type="button" id="cancelar" hidden>Cancelar edición</button>
+<button id="guardar" disabled>Guardar gasto</button><button class="sec" type="button" id="cancelar" hidden>Cancelar</button>
 </form><p role="status" id="mensaje"></p></section>
-<section><h2>Historial</h2><div class="filtros"><label>Mes<input id="mes" type="month"></label><label>Categoría<select id="filtro"></select></label></div><ul id="gastos"></ul><p id="historial" role="status"></p></section>
+</div>
+<div id="vista-historial" data-pantalla hidden>
+<section>
+  <div class="encabezado-vista"><h2>Historial</h2><button type="button" class="sec" data-ir="cierre">Cierre de mes</button></div><div class="filtros"><label>Mes<input id="mes" type="month"></label><label>Categoría<select id="filtro"></select></label></div><ul id="gastos"></ul><p id="historial" role="status"></p></section>
+</div>
+<div id="vista-cierre" data-pantalla hidden>
+<button type="button" class="sec volver-historial" data-ir="historial">Volver al historial</button>
 <section id="panel-cierre" aria-labelledby="titulo-cierre" hidden>
   <div class="mes-encabezado">
     <h2 id="titulo-cierre">Cierre de mes</h2>
@@ -73,6 +92,13 @@
   <p class="nota-cierre">Se aplica el tope vigente en Google Sheets al mes elegido.</p>
   <ul id="cierre-topes"></ul>
 </section>
+</div>
 </main>
+<nav class="navegacion" aria-label="Navegación principal">
+  <button type="button" data-ir="inicio" aria-controls="vista-inicio" aria-current="page">Inicio</button>
+  <button type="button" data-ir="registrar" aria-controls="vista-registrar">Registrar</button>
+  <button type="button" data-ir="pagos" aria-controls="vista-pagos">Pagos</button>
+  <button type="button" data-ir="historial" aria-controls="vista-historial">Historial</button>
+</nav>
 </body>
 </html>

@@ -80,6 +80,28 @@ async function guardar(g){
 
 const el=id=>document.getElementById(id), form=el('form'), moneda=new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP'});
 let hoy='', id='', edicion=false, pagoPreparado=false, carga=0;
+
+let vistaActual='inicio';
+const pantallas=[...document.querySelectorAll('[data-pantalla]')];
+const botonesNavegacion=[...document.querySelectorAll('.navegacion button')];
+function mostrarVista(nombre,{desplazar=true}={}){
+  const destino=el('vista-'+nombre);
+  if(!destino)return;
+  vistaActual=nombre;
+  const requiereCuenta=nombre!=='inicio' && !hoy;
+  for(const panel of pantallas)panel.hidden=panel!==destino || requiereCuenta;
+  el('aviso-conexion').hidden=!requiereCuenta;
+  const activa=nombre==='cierre'?'historial':nombre;
+  for(const boton of botonesNavegacion){
+    if(boton.dataset.ir===activa)boton.setAttribute('aria-current','page');
+    else boton.removeAttribute('aria-current');
+  }
+  if(desplazar)window.scrollTo(0,0);
+}
+for(const boton of document.querySelectorAll('[data-ir]')){
+  boton.addEventListener('click',()=>mostrarVista(boton.dataset.ir));
+}
+
 const normalizarFrase = texto => texto.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const aliasCategorias = {
   'domicilios':['domicilio','delivery'],
@@ -288,11 +310,20 @@ async function actualizarPagos(data){
   lista.replaceChildren();
   try{
     const filas=await leer("'Pagos recurrentes'!A2:F");
-    const pagos=await Promise.all(calendarioPagos(filas,periodo).map(async pago=>({
-      ...pago,id:await idPagoRecurrente(pago.clave,periodo)
+    const calcularPagos=mes=>Promise.all(calendarioPagos(filas,mes).map(async pago=>({
+      ...pago,id:await idPagoRecurrente(pago.clave,mes)
     })));
+    const mesActual=data.hoy.slice(0,7);
+    const actuales=calcularPagos(mesActual);
+    const [pagos,pagosActuales]=await Promise.all([periodo===mesActual?actuales:calcularPagos(periodo),actuales]);
     if(consulta!==consultaPagos || !token)return;
     const registrados=new Set(data.todos.map(gasto=>gasto.id));
+    const siguiente=pago=>!pago.sinBase && !registrados.has(pago.id);
+    const proximo=pagosActuales.find(pago=>siguiente(pago) && pago.vence>=data.hoy) || pagosActuales.find(siguiente);
+    if(el('siguiente-pago')){
+      el('siguiente-pago').hidden=!proximo;
+      if(proximo)el('detalle-siguiente-pago').textContent=proximo.nombre+' · '+fechaVisible(proximo.vence)+(proximo.vence<data.hoy?' · Vencido':'');
+    }
     estado.textContent=pagos.length?'':'No hay pagos programados para este mes.';
     lista.replaceChildren(...pagos.map(pago=>{
       const renglon=document.createElement('li'), detalle=document.createElement('p');
@@ -325,6 +356,7 @@ async function actualizarPagos(data){
           el('titulo').textContent='Registrar pago de '+pago.nombre;
           el('cancelar').hidden=false;
           el('mensaje').textContent='Completa el monto y el medio de pago.';
+          mostrarVista('registrar');
           form.elements.monto.focus();
         };
         renglon.append(botonPago);
@@ -332,7 +364,10 @@ async function actualizarPagos(data){
       return renglon;
     }));
   }catch{
-    if(consulta===consultaPagos && token)estado.textContent='No se pudieron cargar los pagos programados.';
+    if(consulta===consultaPagos && token){
+      estado.textContent='No se pudieron cargar los pagos programados.';
+      if(el('siguiente-pago'))el('siguiente-pago').hidden=true;
+    }
   }
 }
 
@@ -344,7 +379,7 @@ function cargar(){
     opciones(form.elements.categoria,data.categorias,'Elige una categoría');
     opciones(form.elements.pago,data.pagos,'Elige un medio');
     opciones(el('filtro'),data.categorias,'Todas');
-    if(!hoy){hoy=data.hoy;reset();el('guardar').disabled=false;estadoRegistroRapido();}
+    if(!hoy){hoy=data.hoy;reset();el('guardar').disabled=false;estadoRegistroRapido();mostrarVista(vistaActual,{desplazar:false});}
     el('mes').value=data.mes;
     datosPanel=data;
     actualizarResumen(data);
@@ -356,7 +391,7 @@ function cargar(){
       small.textContent=g.fecha+' · '+g.pago+(g.descripcion?' · '+g.descripcion:'');
       p.append(strong,small);li.append(p);
       if(g.id){const edit=document.createElement('button');edit.className='sec';edit.textContent='Editar';
-        edit.onclick=()=>{if(el('guardar').disabled||pagoPreparado)return;for(const k of ['fecha','monto','categoria','pago','descripcion'])form.elements[k].value=g[k];id=g.id;edicion=true;el('titulo').textContent='Editar gasto';el('cancelar').hidden=false;estadoRegistroRapido();form.elements.monto.focus();};li.append(edit);}
+        edit.onclick=()=>{if(el('guardar').disabled||pagoPreparado)return;for(const k of ['fecha','monto','categoria','pago','descripcion'])form.elements[k].value=g[k];id=g.id;edicion=true;el('titulo').textContent='Editar gasto';el('cancelar').hidden=false;estadoRegistroRapido();mostrarVista('registrar');form.elements.monto.focus();};li.append(edit);}
       return li;
     }));
   }).catch(e=>{if(turno===carga)el('historial').textContent=e.message;});
@@ -418,6 +453,8 @@ el('salir').onclick=()=>{
   if(token) google.accounts.oauth2.revoke(token,()=>{});
   token='';expira=0;hoy='';carga++;consultaResumen++;consultaPagos++;
   datosPanel=null;
+  if(el('siguiente-pago'))el('siguiente-pago').hidden=true;
+  mostrarVista('inicio');
   if(el('panel-cierre')){el('panel-cierre').hidden=true;el('mes-cierre').onchange=null;}
   if(el('panel-pagos')){el('panel-pagos').hidden=true;el('lista-pagos').replaceChildren();}
   if(el('mi-mes')){

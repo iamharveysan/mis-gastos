@@ -31,3 +31,22 @@ li p{margin:0;overflow-wrap:anywhere}small{display:block} @media(max-width:440px
 #panel-cierre h3{font-size:1rem;margin-bottom:8px}
 #panel-cierre li{display:block}
 @media(max-width:440px){#panel-pagos li{grid-template-columns:1fr}#panel-pagos li button{justify-self:start}}
+
+[hidden]{display:none!important}
+main{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
+.navegacion{
+  position:fixed;z-index:5;inset:auto 0 0;
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;
+  width:min(100%,720px);margin:auto;padding:9px 12px calc(9px + env(safe-area-inset-bottom,0px));
+  background:#fff;border:1px solid #cedfd6;border-bottom:0;border-radius:20px 20px 0 0;
+  box-shadow:0 -6px 24px #16382f15;
+}
+.navegacion button{border:1px solid transparent;border-radius:12px;background:transparent;color:#185644;min-height:48px;padding:8px 3px;font-size:.875rem;font-weight:650}
+.navegacion button[data-ir="registrar"]{background:#185644;color:#fff}
+.navegacion button[aria-current="page"]{background:#d9eee4;border-color:#a7c1b6;color:#133d35}
+.navegacion button[data-ir="registrar"][aria-current="page"]{background:#133d35;border-color:#133d35;color:#fff}
+.navegacion button:focus-visible{outline:3px solid #267155;outline-offset:2px}
+.encabezado-vista{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.encabezado-vista h2{margin:0}.volver-historial{margin-bottom:14px}
+#aviso-conexion p,#detalle-siguiente-pago{margin:0 0 12px}
+#estado-rapido:empty,#conexion:empty{display:none}
