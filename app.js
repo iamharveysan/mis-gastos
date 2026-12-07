@@ -152,7 +152,11 @@ function reset(){
   if(registroRapido){registroRapido.reset();el('estado-rapido').textContent='';}
   estadoRegistroRapido();
 }
-let consultaResumen=0;
+let consultaResumen=0, datosPanel=null;
+const mesAnteriorA=mes=>{
+  const [anio,numero]=mes.split('-').map(Number);
+  return new Date(Date.UTC(anio,numero-2,1)).toISOString().slice(0,7);
+};
 function fechaVisible(texto){
   return new Intl.DateTimeFormat('es-CO',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(texto+'T00:00:00Z'));
 }
@@ -166,6 +170,7 @@ async function actualizarResumen(data){
   try { topes=await leer('Presupuestos!A7:B9'); }
   catch { errorPresupuesto=true; }
   if(consulta!==consultaResumen || !token)return;
+  mostrarCierre(data,topes,errorPresupuesto);
   const resumen=resumenMensual(data.todos,data.hoy,topes);
   el('mes-corte').textContent='Al '+fechaVisible(data.hoy);
   el('mes-total').textContent=moneda.format(resumen.total);
@@ -194,10 +199,64 @@ async function actualizarResumen(data){
   estadoResumen.textContent=errorPresupuesto?'No se pudieron cargar los topes desde Google Sheets.'
     :tarjetas.length?'':'Agrega tus topes en la pestaña Presupuestos de Google Sheets.';
 }
+
+function cierreMensual(gastos,mes,topes){
+  const previo=mesAnteriorA(mes), acumulados=new Map();
+  let total=0, anterior=0;
+  for(const {fecha,monto,categoria} of gastos){
+    const periodo=fecha.slice(0,7);
+    if(periodo!==mes && periodo!==previo)continue;
+    const nombre=categoria||'Sin categoría';
+    const grupo=acumulados.get(nombre)||{categoria:nombre,actual:0,previo:0};
+    if(periodo===mes){grupo.actual+=monto;total+=monto;}
+    else {grupo.previo+=monto;anterior+=monto;}
+    acumulados.set(nombre,grupo);
+  }
+  const cambios=[...acumulados.values()].map(g=>({...g,diferencia:g.actual-g.previo}))
+    .filter(g=>g.diferencia!==0).sort((a,b)=>Math.abs(b.diferencia)-Math.abs(a.diferencia)).slice(0,3);
+  const excedidos=topes.filter(([categoria,tope])=>categoria && Number.isFinite(tope) && tope>0)
+    .map(([categoria,tope])=>({categoria,exceso:(acumulados.get(categoria)?.actual||0)-tope}))
+    .filter(g=>g.exceso>0).sort((a,b)=>b.exceso-a.exceso);
+  return {total,anterior,cambios,excedidos,previo};
+}
+function mostrarCierre(data,topes,errorPresupuesto){
+  const panel=el('panel-cierre');
+  if(!panel)return;
+  const selector=el('mes-cierre');
+  selector.max=mesAnteriorA(data.hoy.slice(0,7));
+  if(!selector.value)selector.value=selector.max;
+  const render=()=>{
+    if(!selector.value || !selector.checkValidity())return;
+    const {total,anterior,cambios,excedidos,previo}=cierreMensual(data.todos,selector.value,topes);
+    const mesPrevio=new Intl.DateTimeFormat('es-CO',{month:'long',year:'numeric',timeZone:'UTC'})
+      .format(new Date(previo+'-01T00:00:00Z'));
+    el('cierre-total').textContent=moneda.format(total);
+    el('cierre-previo').textContent=moneda.format(anterior)+' en '+mesPrevio;
+    const delta=total-anterior;
+    const conSigno=monto=>(monto>0?'+':'')+moneda.format(monto);
+    el('cierre-diferencia').textContent=conSigno(delta);
+    const lista=(id,items,vacio)=>{
+      const filas=(items.length?items:[vacio]).map(texto=>{
+        const li=document.createElement('li');
+        li.textContent=texto;
+        return li;
+      });
+      el(id).replaceChildren(...filas);
+    };
+    lista('cierre-cambios',cambios.map(g=>g.categoria+' · '+conSigno(g.diferencia)),
+      'Sin cambios registrados entre los dos meses.');
+    lista('cierre-topes',excedidos.map(g=>g.categoria+' · '+moneda.format(g.exceso)+' por encima del tope'),
+      errorPresupuesto?'No se pudieron cargar los topes.':!topes.length?'No hay topes configurados.':'Ninguna categoría superó su tope vigente.');
+  };
+  selector.onchange=render;
+  render();
+  panel.hidden=false;
+}
+
 const porcentaje=new Intl.NumberFormat('es-CO',{style:'percent',maximumFractionDigits:1});
 
-function calendarioPagos(filas,hoy){
-  const [anio,mes]=hoy.split('-').map(Number);
+function calendarioPagos(filas,periodo){
+  const [anio,mes]=periodo.split('-').map(Number);
   const ultimoDia=new Date(Date.UTC(anio,mes,0)).getUTCDate();
   return filas.filter(([clave,nombre,categoria,dia,intervalo])=>
     clave && nombre && categoria && Number.isInteger(dia) && dia>=1 && dia<=31 && [1,2].includes(intervalo))
@@ -205,7 +264,7 @@ function calendarioPagos(filas,hoy){
       clave,nombre,categoria,
       sinBase:intervalo===2 && !(Number.isInteger(base) && base>=1 && base<=12),
       toca:intervalo===1 || (mes-base+12)%2===0,
-      vence:hoy.slice(0,7)+'-'+String(Math.min(dia,ultimoDia)).padStart(2,'0')
+      vence:periodo+'-'+String(Math.min(dia,ultimoDia)).padStart(2,'0')
     })).filter(p=>p.sinBase||p.toca).sort((a,b)=>Number(a.sinBase)-Number(b.sinBase)||a.vence.localeCompare(b.vence));
 }
 async function idPagoRecurrente(clave,mes){
@@ -219,19 +278,21 @@ async function actualizarPagos(data){
   const panel=el('panel-pagos');
   if(!panel)return;
   const consulta=++consultaPagos;
-  const estado=el('estado-pagos'), lista=el('lista-pagos');
+  const estado=el('estado-pagos'), lista=el('lista-pagos'), selector=el('periodo-pagos');
+  selector.max=data.hoy.slice(0,7);
+  if(!selector.value)selector.value=selector.max;
+  const periodo=selector.value;
+  selector.onchange=()=>actualizarPagos(datosPanel);
   panel.hidden=false;
   estado.textContent='Cargando pagos…';
   lista.replaceChildren();
   try{
     const filas=await leer("'Pagos recurrentes'!A2:F");
-    const pagos=await Promise.all(calendarioPagos(filas,data.hoy).map(async pago=>({
-      ...pago,id:await idPagoRecurrente(pago.clave,data.hoy.slice(0,7))
+    const pagos=await Promise.all(calendarioPagos(filas,periodo).map(async pago=>({
+      ...pago,id:await idPagoRecurrente(pago.clave,periodo)
     })));
     if(consulta!==consultaPagos || !token)return;
     const registrados=new Set(data.todos.map(gasto=>gasto.id));
-    el('periodo-pagos').textContent=new Intl.DateTimeFormat('es-CO',{month:'long',year:'numeric',timeZone:'UTC'})
-      .format(new Date(data.hoy+'T00:00:00Z'));
     estado.textContent=pagos.length?'':'No hay pagos programados para este mes.';
     lista.replaceChildren(...pagos.map(pago=>{
       const renglon=document.createElement('li'), detalle=document.createElement('p');
@@ -285,6 +346,7 @@ function cargar(){
     opciones(el('filtro'),data.categorias,'Todas');
     if(!hoy){hoy=data.hoy;reset();el('guardar').disabled=false;estadoRegistroRapido();}
     el('mes').value=data.mes;
+    datosPanel=data;
     actualizarResumen(data);
     actualizarPagos(data);
     el('historial').textContent=data.gastos.length?'':'No hay gastos para este filtro.';
@@ -355,6 +417,8 @@ boton.onclick=()=>{
 el('salir').onclick=()=>{
   if(token) google.accounts.oauth2.revoke(token,()=>{});
   token='';expira=0;hoy='';carga++;consultaResumen++;consultaPagos++;
+  datosPanel=null;
+  if(el('panel-cierre')){el('panel-cierre').hidden=true;el('mes-cierre').onchange=null;}
   if(el('panel-pagos')){el('panel-pagos').hidden=true;el('lista-pagos').replaceChildren();}
   if(el('mi-mes')){
     el('mi-mes').hidden=true;
@@ -369,3 +433,27 @@ el('salir').onclick=()=>{
 };
 
 
+
+const instalar=el('instalar-app'), ayudaInstalar=el('ayuda-instalar');
+if(instalar && ayudaInstalar && !matchMedia('(display-mode: standalone)').matches && !navigator.standalone){
+  let invitacion;
+  instalar.hidden=false;
+  window.addEventListener('beforeinstallprompt',evento=>{
+    evento.preventDefault();
+    invitacion=evento;
+  });
+  window.addEventListener('appinstalled',()=>{
+    instalar.hidden=true;
+    ayudaInstalar.textContent='';
+  });
+  instalar.onclick=async()=>{
+    if(invitacion){
+      const solicitud=invitacion;
+      invitacion=null;
+      try{await solicitud.prompt();return;}catch{}
+    }
+    ayudaInstalar.textContent=/iPhone|iPad|iPod/.test(navigator.userAgent)
+      ? 'En Safari, toca Compartir y luego Añadir a pantalla de inicio.'
+      : 'Abre el menú del navegador y elige Instalar aplicación o Añadir a pantalla de inicio.';
+  };
+}

@@ -4,13 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mis Gastos</title>
-  <link rel="stylesheet" href="styles.css?v=5">
+  <meta name="theme-color" content="#133D35">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="styles.css?v=8">
   <script defer src="config.js?v=4"></script>
-  <script defer src="app.js?v=7"></script>
+  <script defer src="app.js?v=8"></script>
   <script async src="https://accounts.google.com/gsi/client"></script>
 </head>
 <body>
-<main><header><h1>Mis Gastos</h1><a target="_blank" rel="noopener" id="tablero" hidden>Abrir tablero en Google Sheets</a></header>
+<main><header><h1>Mis Gastos</h1><a target="_blank" rel="noopener" id="tablero" hidden>Abrir tablero en Google Sheets</a><div class="instalacion"><button id="instalar-app" type="button" class="sec" hidden>Instalar app</button><p id="ayuda-instalar" role="status"></p></div></header>
 <section aria-label="Cuenta de Google"><button id="conectar" type="button" disabled>Conectar con Google</button> <button id="salir" type="button" class="sec" hidden>Salir</button><p id="conexion" role="status"></p></section>
 <section id="mi-mes" aria-labelledby="titulo-mi-mes" hidden>
   <div class="mes-encabezado"><h2 id="titulo-mi-mes">Mi mes</h2><span id="mes-corte"></span></div>
@@ -31,7 +34,7 @@
   </article>
 </template>
 <section id="panel-pagos" aria-labelledby="titulo-pagos" hidden>
-  <div class="mes-encabezado"><h2 id="titulo-pagos">Próximos pagos</h2><span id="periodo-pagos"></span></div>
+  <div class="mes-encabezado"><h2 id="titulo-pagos">Próximos pagos</h2><label for="periodo-pagos">Mes de los pagos<input id="periodo-pagos" type="month"></label></div>
   <ul id="lista-pagos"></ul>
   <p id="estado-pagos" role="status"></p>
 </section>
@@ -54,6 +57,22 @@
 <button id="guardar" disabled>Guardar gasto</button><button class="sec" type="button" id="cancelar" hidden>Cancelar edición</button>
 </form><p role="status" id="mensaje"></p></section>
 <section><h2>Historial</h2><div class="filtros"><label>Mes<input id="mes" type="month"></label><label>Categoría<select id="filtro"></select></label></div><ul id="gastos"></ul><p id="historial" role="status"></p></section>
+<section id="panel-cierre" aria-labelledby="titulo-cierre" hidden>
+  <div class="mes-encabezado">
+    <h2 id="titulo-cierre">Cierre de mes</h2>
+    <label for="mes-cierre">Mes cerrado<input id="mes-cierre" type="month"></label>
+  </div>
+  <p id="cierre-total" class="mes-total"></p>
+  <dl class="mes-comparativo">
+    <div><dt>Mes anterior completo</dt><dd id="cierre-previo"></dd></div>
+    <div><dt>Diferencia</dt><dd id="cierre-diferencia"></dd></div>
+  </dl>
+  <h3>Mayores cambios por categoría</h3>
+  <ul id="cierre-cambios"></ul>
+  <h3>Presupuestos excedidos</h3>
+  <p class="nota-cierre">Se aplica el tope vigente en Google Sheets al mes elegido.</p>
+  <ul id="cierre-topes"></ul>
+</section>
 </main>
 </body>
 </html>

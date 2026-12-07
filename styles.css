@@ -22,3 +22,12 @@ li p{margin:0;overflow-wrap:anywhere}small{display:block} @media(max-width:440px
 .presupuesto[data-estado="excedido"] .presupuesto-disponible{color:#a72d28;font-weight:650}
 #estado-resumen:empty{display:none}
 @media(max-width:440px){.mes-comparativo{grid-template-columns:1fr}}
+
+.instalacion{margin-top:12px}
+#ayuda-instalar:empty,.instalacion:has(button[hidden]):has(p:empty){display:none}
+#ayuda-instalar,.nota-cierre{margin:8px 0;color:#36594d;font-size:.875rem}
+#panel-pagos .mes-encabezado,#panel-cierre .mes-encabezado{align-items:center;margin-bottom:10px}
+#panel-pagos li button{justify-self:end;align-self:center}
+#panel-cierre h3{font-size:1rem;margin-bottom:8px}
+#panel-cierre li{display:block}
+@media(max-width:440px){#panel-pagos li{grid-template-columns:1fr}#panel-pagos li button{justify-self:start}}
