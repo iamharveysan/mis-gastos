@@ -6,7 +6,7 @@
   <title>Mis Gastos</title>
   <link rel="stylesheet" href="styles.css?v=5">
   <script defer src="config.js?v=4"></script>
-  <script defer src="app.js?v=6"></script>
+  <script defer src="app.js?v=7"></script>
   <script async src="https://accounts.google.com/gsi/client"></script>
 </head>
 <body>
@@ -30,6 +30,11 @@
     <div class="presupuesto-detalle"><span class="presupuesto-gastado"></span><span class="presupuesto-disponible"></span></div>
   </article>
 </template>
+<section id="panel-pagos" aria-labelledby="titulo-pagos" hidden>
+  <div class="mes-encabezado"><h2 id="titulo-pagos">Próximos pagos</h2><span id="periodo-pagos"></span></div>
+  <ul id="lista-pagos"></ul>
+  <p id="estado-pagos" role="status"></p>
+</section>
 <section aria-labelledby="titulo-registro-rapido">
   <h2 id="titulo-registro-rapido">Registro rápido</h2>
   <form id="registro-rapido">
