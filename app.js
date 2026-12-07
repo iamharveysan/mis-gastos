@@ -167,7 +167,7 @@ async function actualizarResumen(data){
   el('mi-mes').hidden=false;
   let topes=[];
   let errorPresupuesto=false;
-  try { topes=await leer('Presupuestos!A7:B9'); }
+  try { topes=await leer('Presupuestos!A7:B'); }
   catch { errorPresupuesto=true; }
   if(consulta!==consultaResumen || !token)return;
   mostrarCierre(data,topes,errorPresupuesto);
