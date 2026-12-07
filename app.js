@@ -27,11 +27,31 @@ async function datos(mes,categoria){
   const [opciones,filas]=await Promise.all([leer('Listas!A2:B'),leer('Gastos!A2:F')]);
   const categorias=opciones.map(f=>String(f[0]||'')).filter(Boolean);
   const pagos=opciones.map(f=>String(f[1]||'')).filter(Boolean);
-  const gastos=filas.filter(f=>typeof f[0]==='number' && Number(f[1])>0)
+  const todos=filas.filter(f=>typeof f[0]==='number' && Number(f[1])>0)
     .map(f=>({fecha:fechaISO(f[0]),monto:Number(f[1]),categoria:f[2]||'',pago:f[3]||'',descripcion:f[4]||'',id:f[5]||''}))
-    .filter(f=>f.fecha.startsWith(mes) && (!categoria||f.categoria===categoria))
+  const gastos=todos.filter(f=>f.fecha.startsWith(mes) && (!categoria||f.categoria===categoria))
     .sort((a,b)=>b.fecha.localeCompare(a.fecha));
-  return {hoy:actual,mes,categorias,pagos,gastos};
+  return {hoy:actual,mes,categorias,pagos,gastos,todos};
+}
+function resumenMensual(gastos,hoy,topes){
+  const [anio,mes,diaActual]=hoy.split('-').map(Number);
+  const mesActual=hoy.slice(0,7);
+  const corteAnterior=new Date(Date.UTC(anio,mes-2,1));
+  const mesAnterior=corteAnterior.toISOString().slice(0,7);
+  const ultimoDiaAnterior=new Date(Date.UTC(anio,mes-1,0)).getUTCDate();
+  const anteriorHasta=mesAnterior+'-'+String(Math.min(diaActual,ultimoDiaAnterior)).padStart(2,'0');
+  const porCategoria=new Map();
+  let total=0, anterior=0;
+  for(const gasto of gastos){
+    if(gasto.fecha.startsWith(mesActual) && gasto.fecha<=hoy){
+      total+=gasto.monto;
+      porCategoria.set(gasto.categoria,(porCategoria.get(gasto.categoria)||0)+gasto.monto);
+    }
+    if(gasto.fecha.startsWith(mesAnterior) && gasto.fecha<=anteriorHasta) anterior+=gasto.monto;
+  }
+  const presupuestos=topes.filter(([categoria,tope])=>categoria && Number.isFinite(tope) && tope>0)
+    .map(([categoria,tope])=>({categoria,tope,gastado:porCategoria.get(categoria)||0}));
+  return {total,anterior,anteriorHasta,presupuestos};
 }
 async function guardar(g){
   const monto=Number(g.monto), fecha=(Date.parse(g.fecha+'T00:00:00Z')-origen)/dia;
@@ -69,6 +89,49 @@ function reset(){
   form.reset(); form.elements.fecha.value=hoy;
   id=crypto.randomUUID();edicion=false;el('titulo').textContent='Nuevo gasto';el('cancelar').hidden=true;
 }
+let consultaResumen=0;
+function fechaVisible(texto){
+  return new Intl.DateTimeFormat('es-CO',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(texto+'T00:00:00Z'));
+}
+async function actualizarResumen(data){
+  if(!el('mi-mes'))return;
+  const consulta=++consultaResumen;
+  const estadoResumen=el('estado-resumen');
+  el('mi-mes').hidden=false;
+  let topes=[];
+  let errorPresupuesto=false;
+  try { topes=await leer('Presupuestos!A7:B9'); }
+  catch { errorPresupuesto=true; }
+  if(consulta!==consultaResumen || !token)return;
+  const resumen=resumenMensual(data.todos,data.hoy,topes);
+  el('mes-corte').textContent='Al '+fechaVisible(data.hoy);
+  el('mes-total').textContent=moneda.format(resumen.total);
+  el('mes-anterior').textContent=moneda.format(resumen.anterior)+' al '+fechaVisible(resumen.anteriorHasta);
+  const diferencia=resumen.total-resumen.anterior;
+  const signo=diferencia>0?'+':'';
+  const porcentajeAnterior=resumen.anterior>0
+    ? ' ('+signo+porcentaje.format(diferencia/resumen.anterior)+')' : '';
+  el('mes-diferencia').textContent=signo+moneda.format(diferencia)+porcentajeAnterior;
+  const tarjetas=resumen.presupuestos.map(({categoria,tope,gastado})=>{
+    const tarjeta=el('plantilla-presupuesto').content.firstElementChild.cloneNode(true);
+    const usado=gastado/tope;
+    tarjeta.dataset.estado=usado>1?'excedido':usado>=0.8?'cerca':'normal';
+    tarjeta.querySelector('strong').textContent=categoria;
+    tarjeta.querySelector('.presupuesto-porcentaje').textContent=porcentaje.format(usado);
+    const barra=tarjeta.querySelector('progress');
+    barra.value=Math.min(usado,1);
+    barra.setAttribute('aria-label','Presupuesto usado en '+categoria);
+    tarjeta.querySelector('.presupuesto-gastado').textContent=moneda.format(gastado)+' de '+moneda.format(tope);
+    tarjeta.querySelector('.presupuesto-disponible').textContent=usado>1
+      ? 'Excedido por '+moneda.format(gastado-tope)
+      : usado===1?'Tope alcanzado':(usado>=0.8?'Cerca del tope · ':'')+'Disponible '+moneda.format(tope-gastado);
+    return tarjeta;
+  });
+  el('lista-presupuestos').replaceChildren(...tarjetas);
+  estadoResumen.textContent=errorPresupuesto?'No se pudieron cargar los topes desde Google Sheets.'
+    :tarjetas.length?'':'Agrega tus topes en la pestaña Presupuestos de Google Sheets.';
+}
+const porcentaje=new Intl.NumberFormat('es-CO',{style:'percent',maximumFractionDigits:1});
 function cargar(){
   const turno=++carga;el('historial').textContent='Cargando gastos…';
   datos(el('mes').value,el('filtro').value)
@@ -79,6 +142,7 @@ function cargar(){
     opciones(el('filtro'),data.categorias,'Todas');
     if(!hoy){hoy=data.hoy;reset();el('guardar').disabled=false;}
     el('mes').value=data.mes;
+    actualizarResumen(data);
     el('historial').textContent=data.gastos.length?'':'No hay gastos para este filtro.';
     el('gastos').replaceChildren(...data.gastos.map(g=>{
       const li=document.createElement('li'), p=document.createElement('p'), strong=document.createElement('strong'), small=document.createElement('small');
@@ -146,7 +210,11 @@ boton.onclick=()=>{
 };
 el('salir').onclick=()=>{
   if(token) google.accounts.oauth2.revoke(token,()=>{});
-  token='';expira=0;hoy='';carga++;
+  token='';expira=0;hoy='';carga++;consultaResumen++;
+  if(el('mi-mes')){
+    el('mi-mes').hidden=true;
+    el('lista-presupuestos').replaceChildren();
+  }
   form.reset();el('guardar').disabled=true;el('salir').hidden=true;
   el('gastos').replaceChildren();el('historial').textContent='';
   el('mensaje').textContent='';
