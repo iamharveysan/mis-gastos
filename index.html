@@ -4,14 +4,33 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mis Gastos</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=5">
   <script defer src="config.js?v=4"></script>
-  <script defer src="app.js?v=4"></script>
+  <script defer src="app.js?v=5"></script>
   <script async src="https://accounts.google.com/gsi/client"></script>
 </head>
 <body>
 <main><header><h1>Mis Gastos</h1><a target="_blank" rel="noopener" id="tablero" hidden>Abrir tablero en Google Sheets</a></header>
-<section aria-label="Cuenta de Google"><button id="conectar" type="button" disabled>Conectar con Google</button> <button id="salir" type="button" class="sec" hidden>Salir</button><p id="conexion" role="status"></p></section><section><h2 id="titulo">Nuevo gasto</h2><form id="form">
+<section aria-label="Cuenta de Google"><button id="conectar" type="button" disabled>Conectar con Google</button> <button id="salir" type="button" class="sec" hidden>Salir</button><p id="conexion" role="status"></p></section>
+<section id="mi-mes" aria-labelledby="titulo-mi-mes" hidden>
+  <div class="mes-encabezado"><h2 id="titulo-mi-mes">Mi mes</h2><span id="mes-corte"></span></div>
+  <p id="mes-total" class="mes-total"></p>
+  <dl class="mes-comparativo">
+    <div><dt>Mes anterior al mismo corte</dt><dd id="mes-anterior"></dd></div>
+    <div><dt>Diferencia</dt><dd id="mes-diferencia"></dd></div>
+  </dl>
+  <h3>Presupuestos</h3>
+  <div id="lista-presupuestos"></div>
+  <p id="estado-resumen" role="status"></p>
+</section>
+<template id="plantilla-presupuesto">
+  <article class="presupuesto">
+    <div class="presupuesto-linea"><strong></strong><span class="presupuesto-porcentaje"></span></div>
+    <progress max="1"></progress>
+    <div class="presupuesto-detalle"><span class="presupuesto-gastado"></span><span class="presupuesto-disponible"></span></div>
+  </article>
+</template>
+<section><h2 id="titulo">Nuevo gasto</h2><form id="form">
 <label>Monto en COP<input name="monto" type="number" inputmode="decimal" min=".01" step=".01" required></label>
 <label>Fecha<input name="fecha" type="date" required></label>
 <label>Categoría<select name="categoria" required></select></label>
