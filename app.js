@@ -21,17 +21,14 @@ async function sheets(path, method='GET', payload){
 }
 const rango = name => '/values/'+encodeURIComponent(name);
 const leer = async name => (await sheets(rango(name)+'?valueRenderOption=UNFORMATTED_VALUE')).values || [];
-async function datos(mes,categoria){
+async function datos(){
   const actual=hoyBogota();
-  mes=mes||actual.slice(0,7);
   const [opciones,filas]=await Promise.all([leer('Listas!A2:B'),leer('Gastos!A2:F')]);
   const categorias=opciones.map(f=>String(f[0]||'')).filter(Boolean);
   const pagos=opciones.map(f=>String(f[1]||'')).filter(Boolean);
   const todos=filas.filter(f=>typeof f[0]==='number' && Number(f[1])>0)
     .map(f=>({fecha:fechaISO(f[0]),monto:Number(f[1]),categoria:f[2]||'',pago:f[3]||'',descripcion:f[4]||'',id:f[5]||''}))
-  const gastos=todos.filter(f=>f.fecha.startsWith(mes) && (!categoria||f.categoria===categoria))
-    .sort((a,b)=>b.fecha.localeCompare(a.fecha));
-  return {hoy:actual,mes,categorias,pagos,gastos,todos};
+  return {hoy:actual,categorias,pagos,todos};
 }
 function resumenMensual(gastos,hoy,topes){
   const [anio,mes,diaActual]=hoy.split('-').map(Number);
@@ -103,6 +100,51 @@ for(const boton of document.querySelectorAll('[data-ir]')){
 }
 
 const normalizarFrase = texto => texto.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+
+const palabrasComunes=new Set(['con','para','por','del','una','unos','las','los','cop','pesos','mil','pago','compra','efectivo','debito','credito','transferencia']);
+function palabrasDescripcion(texto){
+  return new Set(normalizarFrase(String(texto)).split(/[^a-z]+/)
+    .filter(palabra=>palabra.length>=3 && !palabrasComunes.has(palabra)));
+}
+function entrenarCategorias(gastos,categorias){
+  const activas=new Set(categorias), frecuencias=new Map();
+  for(const {descripcion,categoria} of gastos){
+    if(!activas.has(categoria))continue;
+    for(const palabra of palabrasDescripcion(descripcion)){
+      const porCategoria=frecuencias.get(palabra)||new Map();
+      porCategoria.set(categoria,(porCategoria.get(categoria)||0)+1);
+      frecuencias.set(palabra,porCategoria);
+    }
+  }
+  const indicios=new Map();
+  for(const [palabra,conteos] of frecuencias){
+    const orden=[...conteos].sort((a,b)=>b[1]-a[1]);
+    const [categoria,casos]=orden[0];
+    const total=orden.reduce((suma,[,cantidad])=>suma+cantidad,0);
+    if(casos>=2 && casos/total>=0.8)indicios.set(palabra,categoria);
+  }
+  return descripcion=>{
+    const votos=new Set([...palabrasDescripcion(descripcion)].map(p=>indicios.get(p)).filter(Boolean));
+    return votos.size===1?[...votos][0]:'';
+  };
+}
+let sugerirCategoria=()=>'';
+function filtrarGastos(filas,{mes,categoria,busqueda}){
+  const consulta=normalizarFrase(busqueda);
+  const palabras=consulta.split(/\s+/).filter(Boolean);
+  const montoTexto=consulta.replace(/(?:cop|pesos|\$)/g,'').trim();
+  const formatoMiles=/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(montoTexto);
+  const montoBuscado=formatoMiles?Number(montoTexto.replace(/\./g,'').replace(',','.'))
+    :/^\d+([.,]\d{1,2})?$/.test(montoTexto)?Number(montoTexto.replace(',','.')):NaN;
+  return filas.filter(g=>{
+    if((mes && !g.fecha.startsWith(mes)) || (categoria && g.categoria!==categoria))return false;
+    if(!consulta)return true;
+    if(Number.isFinite(montoBuscado))return Math.round(g.monto*100)===Math.round(montoBuscado*100);
+    const texto=normalizarFrase([g.descripcion,g.categoria,g.pago,g.fecha,String(g.monto),moneda.format(g.monto)].join(' '));
+    return palabras.every(p=>texto.includes(p));
+  }).sort((a,b)=>b.fecha.localeCompare(a.fecha));
+}
+
 const aliasCategorias = {
   'domicilios':['domicilio','delivery'],
   'mercado casa':['mercado','supermercado'],
@@ -149,6 +191,7 @@ function opciones(select, items, inicio){
 }
 const registroRapido=el('registro-rapido');
 function estadoRegistroRapido(){
+  el('sugerir-categoria').disabled=edicion || pagoPreparado || el('guardar').disabled;
   if(!registroRapido)return;
   for(const campo of registroRapido.elements) campo.disabled=edicion || pagoPreparado || el('guardar').disabled;
 }
@@ -161,7 +204,8 @@ if(registroRapido) registroRapido.onsubmit=event=>{
   const estado=el('estado-rapido');
   if(gasto.error){estado.textContent=gasto.error;return;}
   campos.monto.value=gasto.monto;
-  campos.categoria.value=gasto.categoria;
+  campos.categoria.value=gasto.categoria||sugerirCategoria(el('frase-gasto').value);
+  gasto.categoria=campos.categoria.value;
   campos.pago.value=gasto.pago;
   const faltan=[!gasto.categoria?'la categoría':'',!gasto.pago?'el medio de pago':''].filter(Boolean);
   estado.textContent=faltan.length?'Monto preparado. Elige '+faltan.join(' y ')+' y revisa antes de guardar.'
@@ -169,6 +213,7 @@ if(registroRapido) registroRapido.onsubmit=event=>{
   (!gasto.categoria?campos.categoria:!gasto.pago?campos.pago:campos.monto).focus();
 };
 function reset(){
+  el('estado-modelo').textContent='';
   form.reset(); form.elements.fecha.value=hoy;
   id=crypto.randomUUID();edicion=false;pagoPreparado=false;el('titulo').textContent='Nuevo gasto';el('cancelar').hidden=true;
   if(registroRapido){registroRapido.reset();el('estado-rapido').textContent='';}
@@ -371,21 +416,20 @@ async function actualizarPagos(data){
   }
 }
 
-function cargar(){
-  const turno=++carga;el('historial').textContent='Cargando gastos…';
-  datos(el('mes').value,el('filtro').value)
-  .then(data=>{
-    if(turno!==carga)return;
-    opciones(form.elements.categoria,data.categorias,'Elige una categoría');
-    opciones(form.elements.pago,data.pagos,'Elige un medio');
-    opciones(el('filtro'),data.categorias,'Todas');
-    if(!hoy){hoy=data.hoy;reset();el('guardar').disabled=false;estadoRegistroRapido();mostrarVista(vistaActual,{desplazar:false});}
-    el('mes').value=data.mes;
-    datosPanel=data;
-    actualizarResumen(data);
-    actualizarPagos(data);
-    el('historial').textContent=data.gastos.length?'':'No hay gastos para este filtro.';
-    el('gastos').replaceChildren(...data.gastos.map(g=>{
+
+const tamanoPagina=30;
+let limiteHistorial=tamanoPagina;
+function mostrarHistorial(){
+  if(!datosPanel)return;
+  const gastos=filtrarGastos(datosPanel.todos,{
+    mes:el('todos-meses').checked?'':el('mes').value,
+    categoria:el('filtro').value,
+    busqueda:el('buscar-gastos').value
+  });
+  el('historial').textContent=gastos.length?'Mostrando '+Math.min(gastos.length,limiteHistorial)+' de '+gastos.length+' gastos.'
+    :'No hay gastos para estos filtros.';
+  el('mas-gastos').hidden=gastos.length<=limiteHistorial;
+  el('gastos').replaceChildren(...gastos.slice(0,limiteHistorial).map(g=>{
       const li=document.createElement('li'), p=document.createElement('p'), strong=document.createElement('strong'), small=document.createElement('small');
       strong.textContent=g.categoria+' · '+moneda.format(g.monto);
       small.textContent=g.fecha+' · '+g.pago+(g.descripcion?' · '+g.descripcion:'');
@@ -394,6 +438,44 @@ function cargar(){
         edit.onclick=()=>{if(el('guardar').disabled||pagoPreparado)return;for(const k of ['fecha','monto','categoria','pago','descripcion'])form.elements[k].value=g[k];id=g.id;edicion=true;el('titulo').textContent='Editar gasto';el('cancelar').hidden=false;estadoRegistroRapido();mostrarVista('registrar');form.elements.monto.focus();};li.append(edit);}
       return li;
     }));
+
+}
+function cambiarFiltroHistorial(){
+  limiteHistorial=tamanoPagina;
+  el('mes').disabled=el('todos-meses').checked;
+  mostrarHistorial();
+}
+el('buscar-gastos').oninput=cambiarFiltroHistorial;
+el('todos-meses').onchange=cambiarFiltroHistorial;
+el('mas-gastos').onclick=()=>{
+  limiteHistorial+=tamanoPagina;
+  mostrarHistorial();
+};
+el('sugerir-categoria').onclick=()=>{
+  if(!hoy || edicion || pagoPreparado || el('guardar').disabled)return;
+  const categoria=sugerirCategoria(form.elements.descripcion.value);
+  if(!categoria){
+    el('estado-modelo').textContent='Todavía no hay ejemplos suficientes para sugerir una categoría con esta descripción.';
+    return;
+  }
+  form.elements.categoria.value=categoria;
+  el('estado-modelo').textContent='Sugerencia: '+categoria+'. Puedes cambiarla antes de guardar.';
+};
+function cargar(){
+  const turno=++carga;
+  el('historial').textContent='Cargando gastos…';
+  datos().then(data=>{
+    if(turno!==carga)return;
+    opciones(form.elements.categoria,data.categorias,'Elige una categoría');
+    opciones(form.elements.pago,data.pagos,'Elige un medio');
+    opciones(el('filtro'),data.categorias,'Todas');
+    if(!hoy){hoy=data.hoy;reset();el('guardar').disabled=false;estadoRegistroRapido();mostrarVista(vistaActual,{desplazar:false});}
+    if(!el('mes').value)el('mes').value=data.hoy.slice(0,7);
+    datosPanel=data;
+    sugerirCategoria=entrenarCategorias(data.todos,data.categorias);
+    actualizarResumen(data);
+    actualizarPagos(data);
+    mostrarHistorial();
   }).catch(e=>{if(turno===carga)el('historial').textContent=e.message;});
 }
 form.onsubmit=e=>{
@@ -402,9 +484,9 @@ form.onsubmit=e=>{
   el('guardar').disabled=true;el('cancelar').disabled=true;estadoRegistroRapido();el('mensaje').textContent='Guardando…';
   const terminar=()=>{el('guardar').disabled=false;el('cancelar').disabled=false;estadoRegistroRapido();};
   guardar(payload)
-  .then(()=>{terminar();reset();el('mensaje').textContent='Gasto guardado.';el('mes').value=payload.fecha.slice(0,7);el('filtro').value='';cargar();}).catch(e=>{terminar();el('mensaje').textContent=e.message;});
+  .then(()=>{terminar();reset();el('mensaje').textContent='Gasto guardado.';cargar();}).catch(e=>{terminar();el('mensaje').textContent=e.message;});
 };
-el('cancelar').onclick=()=>{reset();el('mensaje').textContent='';};el('mes').onchange=()=>{if(token)cargar();};el('filtro').onchange=()=>{if(token)cargar();};
+el('cancelar').onclick=()=>{reset();el('mensaje').textContent='';};el('mes').onchange=cambiarFiltroHistorial;el('filtro').onchange=cambiarFiltroHistorial;
 
 const boton=el('conectar'), estado=el('conexion');
 function mostrarTablero(){
@@ -453,6 +535,13 @@ el('salir').onclick=()=>{
   if(token) google.accounts.oauth2.revoke(token,()=>{});
   token='';expira=0;hoy='';carga++;consultaResumen++;consultaPagos++;
   datosPanel=null;
+  sugerirCategoria=()=>'';
+  el('sugerir-categoria').disabled=true;
+  el('estado-modelo').textContent='';
+  el('buscar-gastos').value='';
+  el('mas-gastos').hidden=true;
+  el('todos-meses').checked=false;
+  el('mes').disabled=false;
   if(el('siguiente-pago'))el('siguiente-pago').hidden=true;
   mostrarVista('inicio');
   if(el('panel-cierre')){el('panel-cierre').hidden=true;el('mes-cierre').onchange=null;}

@@ -7,9 +7,9 @@
   <meta name="theme-color" content="#133D35">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=11">
   <script defer src="config.js?v=4"></script>
-  <script defer src="app.js?v=10"></script>
+  <script defer src="app.js?v=11"></script>
   <script async src="https://accounts.google.com/gsi/client"></script>
 </head>
 <body>
@@ -67,12 +67,13 @@
 <label>Categoría<select name="categoria" required></select></label>
 <label>Medio de pago<select name="pago" required></select></label>
 <label class="ancho">Descripción opcional<input name="descripcion" maxlength="250"></label>
+<div class="ancho"><button type="button" id="sugerir-categoria" class="sec" disabled>Sugerir categoría</button><p id="estado-modelo" role="status"></p></div>
 <button id="guardar" disabled>Guardar gasto</button><button class="sec" type="button" id="cancelar" hidden>Cancelar</button>
 </form><p role="status" id="mensaje"></p></section>
 </div>
 <div id="vista-historial" data-pantalla hidden>
 <section>
-  <div class="encabezado-vista"><h2>Historial</h2><button type="button" class="sec" data-ir="cierre">Cierre de mes</button></div><div class="filtros"><label>Mes<input id="mes" type="month"></label><label>Categoría<select id="filtro"></select></label></div><ul id="gastos"></ul><p id="historial" role="status"></p></section>
+  <div class="encabezado-vista"><h2>Historial</h2><button type="button" class="sec" data-ir="cierre">Cierre de mes</button></div><div class="filtros"><label class="ancho">Buscar gastos<input id="buscar-gastos" type="search" placeholder="Descripción, categoría o monto" maxlength="120"></label><label>Mes<input id="mes" type="month"></label><label>Categoría<select id="filtro"></select></label><label class="ancho todos-meses"><input id="todos-meses" type="checkbox"> Todos los meses</label></div><ul id="gastos"></ul><p id="historial" role="status"></p><button type="button" class="sec" id="mas-gastos" hidden>Ver más gastos</button></section>
 </div>
 <div id="vista-cierre" data-pantalla hidden>
 <button type="button" class="sec volver-historial" data-ir="historial">Volver al historial</button>

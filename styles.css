@@ -50,3 +50,5 @@ main{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 .encabezado-vista h2{margin:0}.volver-historial{margin-bottom:14px}
 #aviso-conexion p,#detalle-siguiente-pago{margin:0 0 12px}
 #estado-rapido:empty,#conexion:empty{display:none}
+
+.todos-meses{display:flex;align-items:center;gap:8px;min-height:36px}.todos-meses input{width:18px;height:18px;accent-color:#185644}#estado-modelo:empty{display:none}#estado-modelo{margin:8px 0 0;font-size:.875rem}
