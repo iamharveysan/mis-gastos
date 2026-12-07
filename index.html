@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="styles.css?v=11">
   <script defer src="config.js?v=4"></script>
   <script defer src="app.js?v=11"></script>
+  <script defer src="escaner-recibo.js?v=1"></script>
   <script async src="https://accounts.google.com/gsi/client"></script>
 </head>
 <body>
@@ -51,6 +52,15 @@
 </section>
 </div>
 <div id="vista-registrar" data-pantalla hidden>
+<section id="escaner-recibo" aria-labelledby="titulo-escaner">
+  <h2 id="titulo-escaner">Escanear recibo</h2>
+  <p>Al pulsar Escanear, la foto se envía a OpenAI para leer el recibo.</p>
+  <p><label>Tomar foto<input id="recibo-camara" type="file" accept="image/*" capture="environment"></label></p>
+  <p><label>Elegir foto<input id="recibo-archivo" type="file" accept="image/*"></label></p>
+  <p id="nombre-recibo"></p>
+  <button type="button" id="escanear-recibo" disabled>Escanear</button>
+  <p id="estado-recibo" role="status"></p>
+</section>
 <section aria-labelledby="titulo-registro-rapido">
   <h2 id="titulo-registro-rapido">Registro rápido</h2>
   <form id="registro-rapido">
