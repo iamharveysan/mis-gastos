@@ -80,14 +80,77 @@ async function guardar(g){
 
 const el=id=>document.getElementById(id), form=el('form'), moneda=new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP'});
 let hoy='', id='', edicion=false, carga=0;
+const normalizarFrase = texto => texto.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+const aliasCategorias = {
+  'domicilios':['domicilio','delivery'],
+  'mercado casa':['mercado','supermercado'],
+  'transporte publico':['bus','transmilenio','metro'],
+  'servicios publicos':['servicios','factura de luz','factura de agua','factura de gas'],
+  'administraciones':['administracion'],
+  'comida calle':['comida fuera','comida en la calle'],
+  'regalos mios':['regalo','regalos'],
+  'suscripciones':['suscripcion'],
+  'michis':['michi','gato','gatos']
+};
+const aliasPagos = {
+  'efectivo':['contado'],
+  'debito':['tarjeta debito','tarjeta de debito'],
+  'credito':['tarjeta credito','tarjeta de credito'],
+  'transferencia':['transferi','nequi','daviplata']
+};
+function reconocerOpcion(texto,opciones,aliases){
+  const palabras=' '+texto.replace(/[^a-z0-9]+/g,' ').trim()+' ';
+  const coincidencias=opciones.map(opcion=>{
+    const normal=normalizarFrase(opcion);
+    const frases=[normal,...(aliases[normal]||[])];
+    const longitud=Math.max(0,...frases.filter(f=>palabras.includes(' '+f+' ')).map(f=>f.length));
+    return {opcion,longitud};
+  }).filter(x=>x.longitud>0).sort((a,b)=>b.longitud-a.longitud);
+  return coincidencias.length===1 ? coincidencias[0].opcion : '';
+}
+function interpretarGasto(frase,categorias,pagos){
+  const texto=normalizarFrase(frase);
+  const cantidades=[...texto.matchAll(/(?<![\w.,])(-?\d+(?:[.,]\d+)*)(?:\s*(mil\b|k\b))?(?![\w.,])/g)];
+  if(cantidades.length!==1) return {error:'Escribe un solo monto. Ejemplo: Uber 25 mil con débito.'};
+  const [,numero,sufijo]=cantidades[0];
+  const miles=/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(numero);
+  if(!miles && !/^\d+([.,]\d{1,2})?$/.test(numero))return {error:'Revisa el monto. Usa, por ejemplo, 25.000 o 25 mil.'};
+  const valor=Number((miles?numero.replace(/\./g,''):numero).replace(',','.'))*(sufijo?1000:1);
+  const centavos=Math.round(valor*100);
+  if(valor<=0 || !Number.isSafeInteger(centavos)) return {error:'Ingresa un monto válido mayor que cero.'};
+  return {monto:centavos/100,categoria:reconocerOpcion(texto,categorias,aliasCategorias),pago:reconocerOpcion(texto,pagos,aliasPagos)};
+}
 function opciones(select, items, inicio){
   const previa=select.value;
   select.replaceChildren(new Option(inicio,''),...items.map(x=>new Option(x,x)));
   if(items.includes(previa)) select.value=previa;
 }
+const registroRapido=el('registro-rapido');
+function estadoRegistroRapido(){
+  if(!registroRapido)return;
+  for(const campo of registroRapido.elements) campo.disabled=edicion || el('guardar').disabled;
+}
+if(registroRapido) registroRapido.onsubmit=event=>{
+  event.preventDefault();
+  if(edicion || el('guardar').disabled)return;
+  const campos=form.elements;
+  const opcionesVigentes=campo=>Array.from(campo.options,opcion=>opcion.value).filter(Boolean);
+  const gasto=interpretarGasto(el('frase-gasto').value,opcionesVigentes(campos.categoria),opcionesVigentes(campos.pago));
+  const estado=el('estado-rapido');
+  if(gasto.error){estado.textContent=gasto.error;return;}
+  campos.monto.value=gasto.monto;
+  campos.categoria.value=gasto.categoria;
+  campos.pago.value=gasto.pago;
+  const faltan=[!gasto.categoria?'la categoría':'',!gasto.pago?'el medio de pago':''].filter(Boolean);
+  estado.textContent=faltan.length?'Monto preparado. Elige '+faltan.join(' y ')+' y revisa antes de guardar.'
+    :'Formulario preparado. Revisa los datos antes de guardar.';
+  (!gasto.categoria?campos.categoria:!gasto.pago?campos.pago:campos.monto).focus();
+};
 function reset(){
   form.reset(); form.elements.fecha.value=hoy;
   id=crypto.randomUUID();edicion=false;el('titulo').textContent='Nuevo gasto';el('cancelar').hidden=true;
+  if(registroRapido){registroRapido.reset();el('estado-rapido').textContent='';}
+  estadoRegistroRapido();
 }
 let consultaResumen=0;
 function fechaVisible(texto){
@@ -140,7 +203,7 @@ function cargar(){
     opciones(form.elements.categoria,data.categorias,'Elige una categoría');
     opciones(form.elements.pago,data.pagos,'Elige un medio');
     opciones(el('filtro'),data.categorias,'Todas');
-    if(!hoy){hoy=data.hoy;reset();el('guardar').disabled=false;}
+    if(!hoy){hoy=data.hoy;reset();el('guardar').disabled=false;estadoRegistroRapido();}
     el('mes').value=data.mes;
     actualizarResumen(data);
     el('historial').textContent=data.gastos.length?'':'No hay gastos para este filtro.';
@@ -150,7 +213,7 @@ function cargar(){
       small.textContent=g.fecha+' · '+g.pago+(g.descripcion?' · '+g.descripcion:'');
       p.append(strong,small);li.append(p);
       if(g.id){const edit=document.createElement('button');edit.className='sec';edit.textContent='Editar';
-        edit.onclick=()=>{if(el('guardar').disabled)return;for(const k of ['fecha','monto','categoria','pago','descripcion'])form.elements[k].value=g[k];id=g.id;edicion=true;el('titulo').textContent='Editar gasto';el('cancelar').hidden=false;form.elements.monto.focus();};li.append(edit);}
+        edit.onclick=()=>{if(el('guardar').disabled)return;for(const k of ['fecha','monto','categoria','pago','descripcion'])form.elements[k].value=g[k];id=g.id;edicion=true;el('titulo').textContent='Editar gasto';el('cancelar').hidden=false;estadoRegistroRapido();form.elements.monto.focus();};li.append(edit);}
       return li;
     }));
   }).catch(e=>{if(turno===carga)el('historial').textContent=e.message;});
@@ -158,8 +221,8 @@ function cargar(){
 form.onsubmit=e=>{
   e.preventDefault();if(el('guardar').disabled)return;
   const payload={...Object.fromEntries(new FormData(form)),id,edicion};
-  el('guardar').disabled=true;el('cancelar').disabled=true;el('mensaje').textContent='Guardando…';
-  const terminar=()=>{el('guardar').disabled=false;el('cancelar').disabled=false;};
+  el('guardar').disabled=true;el('cancelar').disabled=true;estadoRegistroRapido();el('mensaje').textContent='Guardando…';
+  const terminar=()=>{el('guardar').disabled=false;el('cancelar').disabled=false;estadoRegistroRapido();};
   guardar(payload)
   .then(()=>{terminar();reset();el('mensaje').textContent='Gasto guardado.';el('mes').value=payload.fecha.slice(0,7);el('filtro').value='';cargar();}).catch(e=>{terminar();el('mensaje').textContent=e.message;});
 };
@@ -216,6 +279,8 @@ el('salir').onclick=()=>{
     el('lista-presupuestos').replaceChildren();
   }
   form.reset();el('guardar').disabled=true;el('salir').hidden=true;
+  if(registroRapido){registroRapido.reset();el('estado-rapido').textContent='';}
+  estadoRegistroRapido();
   el('gastos').replaceChildren();el('historial').textContent='';
   el('mensaje').textContent='';
   estado.textContent='Sesión cerrada.';boton.textContent='Conectar con Google';
