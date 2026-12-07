@@ -6,7 +6,7 @@
   <title>Mis Gastos</title>
   <link rel="stylesheet" href="styles.css?v=5">
   <script defer src="config.js?v=4"></script>
-  <script defer src="app.js?v=5"></script>
+  <script defer src="app.js?v=6"></script>
   <script async src="https://accounts.google.com/gsi/client"></script>
 </head>
 <body>
@@ -30,6 +30,16 @@
     <div class="presupuesto-detalle"><span class="presupuesto-gastado"></span><span class="presupuesto-disponible"></span></div>
   </article>
 </template>
+<section aria-labelledby="titulo-registro-rapido">
+  <h2 id="titulo-registro-rapido">Registro rápido</h2>
+  <form id="registro-rapido">
+    <label class="ancho">Escribe el gasto
+      <input id="frase-gasto" type="text" placeholder="Ej. 18 mil de domicilio con débito" maxlength="180" required disabled>
+    </label>
+    <button class="sec ancho" type="submit" disabled>Preparar gasto</button>
+  </form>
+  <p id="estado-rapido" role="status"></p>
+</section>
 <section><h2 id="titulo">Nuevo gasto</h2><form id="form">
 <label>Monto en COP<input name="monto" type="number" inputmode="decimal" min=".01" step=".01" required></label>
 <label>Fecha<input name="fecha" type="date" required></label>
