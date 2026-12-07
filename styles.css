@@ -8,3 +8,17 @@ label{display:grid;gap:5px;font-weight:650}input,select,button{font:inherit;bord
 .sec{background:#edf6f1;color:#185644}#mensaje{min-height:1.5em;margin:10px 0 0}
 ul{padding:0;list-style:none}li{padding:12px 0;border-top:1px solid #dfebe4;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 12px}
 li p{margin:0;overflow-wrap:anywhere}small{display:block} @media(max-width:440px){form,.filtros{grid-template-columns:1fr}}
+
+.mes-encabezado,.presupuesto-linea,.presupuesto-detalle{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 12px}
+.mes-encabezado h2{margin:0}.mes-encabezado span,.mes-comparativo dt,.presupuesto-detalle{font-size:.875rem;color:#36594d}
+.mes-total{font-size:clamp(1.8rem,6vw,2.7rem);font-weight:750;letter-spacing:-.04em;margin:8px 0 14px}
+.mes-comparativo{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin:0 0 20px}
+.mes-comparativo dd{margin:4px 0 0;font-weight:650}
+#mi-mes h3{margin:0 0 8px;font-size:1rem}
+.presupuesto{padding:11px 0;border-top:1px solid #dfebe4}
+.presupuesto progress{display:block;width:100%;height:12px;margin:6px 0;accent-color:#185644}
+.presupuesto[data-estado="cerca"] progress{accent-color:#a85d10}
+.presupuesto[data-estado="excedido"] progress{accent-color:#a72d28}
+.presupuesto[data-estado="excedido"] .presupuesto-disponible{color:#a72d28;font-weight:650}
+#estado-resumen:empty{display:none}
+@media(max-width:440px){.mes-comparativo{grid-template-columns:1fr}}
